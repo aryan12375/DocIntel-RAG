@@ -1,4 +1,4 @@
-# 🔍 RAG Document Intelligence System
+# DocIntel: RAG Document Intelligence
 
 > **Structure-aware chunking · MMR retrieval · Real cosine confidence · Query expansion with RRF · Explainable citations**
 
@@ -8,6 +8,10 @@
 [![Tests](https://img.shields.io/badge/Tests-33%20passing-brightgreen)](#running-tests)
 
 ---
+
+## Why I built this
+
+A friend suggested it. I wanted a RAG system where you can check every answer against the passage it came from, instead of just trusting it.
 
 ## Live Demo
 
@@ -170,7 +174,7 @@ With `λ=0.6` (default): 60% weight on relevance, 40% on novelty vs. already-sel
 
 ---
 
-### ★ My Additions Beyond the Spec
+### My Additions Beyond the Spec
 
 | Feature | Why I added it |
 |---------|---------------|
