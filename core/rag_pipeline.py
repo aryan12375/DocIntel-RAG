@@ -61,7 +61,8 @@ class PipelineConfig:
     min_cosine_score     : float = 0.28
 
     # Generation
-    llm_model            : str   = "llama-3.1-8b-instant"  # swap to any OpenAI-compat model
+    # Groq retired llama-3.1-8b-instant. Override with the GROQ_MODEL env var.
+    llm_model            : str   = field(default_factory=lambda: os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b"))
     llm_temperature      : float = 0.2
     llm_max_tokens       : int   = 1024
     openai_api_key       : str   = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
@@ -111,12 +112,12 @@ different vocabulary. Output ONLY a JSON array of 3 strings, no explanation.
 Question: {query}"""
 
 
-def _expand_query(query: str, client) -> list[str]:
+def _expand_query(query: str, client, model: str) -> list[str]:
     """Generate alternative query phrasings via LLM."""
     import json
     try:
         resp = client.chat.completions.create(
-            model       = "llama-3.1-8b-instant",
+            model       = model,
             temperature = 0,
             max_tokens  = 200,
             messages    = [{"role": "user", "content": _EXPANSION_PROMPT.format(query=query)}],
@@ -266,7 +267,7 @@ class RAGPipeline:
         Full RAG query: retrieve → (optionally expand + fuse) → generate.
         """
         client   = self._get_client()
-        queries  = _expand_query(user_query, client) if self.config.use_query_expansion else [user_query]
+        queries  = _expand_query(user_query, client, self.config.llm_model) if self.config.use_query_expansion else [user_query]
 
         # Embed all query variants
         all_result_lists = []
@@ -314,7 +315,7 @@ class RAGPipeline:
         Useful for the Streamlit streaming UI.
         """
         client  = self._get_client()
-        queries = _expand_query(user_query, client) if self.config.use_query_expansion else [user_query]
+        queries = _expand_query(user_query, client, self.config.llm_model) if self.config.use_query_expansion else [user_query]
 
         all_result_lists = []
         for q in queries:
