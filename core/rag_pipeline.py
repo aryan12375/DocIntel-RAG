@@ -61,11 +61,13 @@ class PipelineConfig:
     min_cosine_score     : float = 0.28
 
     # Generation
-    # Groq retired llama-3.1-8b-instant. Override with the GROQ_MODEL env var.
-    llm_model            : str   = field(default_factory=lambda: os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b"))
+    # A Groq production model. Groq retired the Llama 3.x models in Aug 2026, and
+    # preview models (e.g. qwen/qwen3.8-27b) can be withdrawn at short notice.
+    # Override with the GROQ_MODEL env var.
+    llm_model            : str   = field(default_factory=lambda: os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"))
     llm_temperature      : float = 0.2
     llm_max_tokens       : int   = 1024
-    openai_api_key       : str   = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
+    groq_api_key         : str   = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
 
     # Optional features
     use_query_expansion  : bool  = True
@@ -210,7 +212,7 @@ class RAGPipeline:
             min_chunk_tokens = config.chunk_min_tokens,
         )
         self.store    = VectorStore(dimension=self.embedder.dimension)
-        self._client  = None   # lazy OpenAI client
+        self._client  = None   # lazy Groq client via the OpenAI-compatible SDK
 
         # Load persisted index if it exists
         persist_path = Path(config.persist_dir)
@@ -390,12 +392,12 @@ class RAGPipeline:
         )
         return resp.choices[0].message.content.strip()
     def _get_client(self):
-            """Lazy-load the OpenAI client with Groq base URL for free inference."""
+            """Lazy-load the OpenAI-compatible client configured for Groq."""
             if self._client is None:
                 try:
                     from openai import OpenAI  # type: ignore
                     self._client = OpenAI(
-                        api_key=self.config.openai_api_key, 
+                        api_key=self.config.groq_api_key,
                         base_url="https://api.groq.com/openai/v1"
                     )
                 except ImportError:

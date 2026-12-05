@@ -193,14 +193,16 @@ class VectorStore:
         if removed == 0:
             return 0
 
-        keep_vecs = np.vstack([
-            self._index.reconstruct(i) for i in keep_idx   # type: ignore[union-attr]
-        ]).astype(np.float32)
         kept_chunks = [self._chunks[i] for i in keep_idx]
+        keep_vecs = None
+        if keep_idx:
+            keep_vecs = np.vstack([
+                self._index.reconstruct(i) for i in keep_idx   # type: ignore[union-attr]
+            ]).astype(np.float32)
 
         self._init_index()
         self._chunks = []
-        if kept_chunks:
+        if kept_chunks and keep_vecs is not None:
             self.add_chunks(kept_chunks, keep_vecs)
 
         logger.info("Removed %d chunks for doc '%s'", removed, doc_id)
@@ -226,9 +228,7 @@ class VectorStore:
 
         # ── NEW: Dynamic Thresholding ──────────────────────────
         # This reads the slider value you just added to app.py
-        import streamlit as st
-        # Convert the 0-100 slider value back to a 0.0-1.0 decimal for the math engine
-        ui_threshold = st.session_state.get('min_confidence', 0) / 100.0
+        # The UI maps its slider to this argument; the core stays UI-independent.
         # ──────────────────────────────────────────────────────
 
         q = np.asarray(query_vec, dtype=np.float32).reshape(1, -1)
@@ -242,8 +242,7 @@ class VectorStore:
             if idx < 0:
                 continue
             
-            # Use ui_threshold instead of a hardcoded value
-            if score < ui_threshold:
+            if score < min_score:
                 break
                 
             chunk = self._chunks[idx]

@@ -173,18 +173,23 @@ st.markdown("""
 
 def _resolve_api_key() -> str:
     """
-    Resolve OpenAI API key using a safe priority chain:
+    Resolve the Groq API key using a safe priority chain:
       1. Streamlit Cloud secrets  (set via dashboard — never committed to git)
       2. Environment variable     (set in shell or via .env loaded externally)
 
     NEVER hardcode the key here. NEVER commit a .env file.
     Streamlit Cloud: App Settings → Secrets → add:
-        OPENAI_API_KEY = "sk-..."
-    Local dev: export OPENAI_API_KEY=sk-... in your shell.
+        GROQ_API_KEY = "gsk_..."
+    Local dev: export GROQ_API_KEY=gsk_... in your shell.
     """
-    key = st.secrets.get("OPENAI_API_KEY", "")
+    try:
+        key = st.secrets.get("GROQ_API_KEY", "")
+    except Exception:
+        # Streamlit raises when no local secrets file exists; environment-only
+        # configuration should still work.
+        key = ""
     if not key:
-        key = os.getenv("OPENAI_API_KEY", "")
+        key = os.getenv("GROQ_API_KEY", "")
     return key
 
 
@@ -192,10 +197,10 @@ def _check_api_key():
     """Show a prominent error if the API key is missing — fail fast, fail clearly."""
     if not _resolve_api_key():
         st.error(
-            "**OpenAI API key not found.**\n\n"
-            "**Local dev:** `export OPENAI_API_KEY=sk-...` before running Streamlit.\n\n"
+            "**Groq API key not found.**\n\n"
+            "**Local dev:** `export GROQ_API_KEY=gsk_...` before running Streamlit.\n\n"
             "**Streamlit Cloud:** Go to **Settings → Secrets** and add:\n"
-            "```toml\nOPENAI_API_KEY = \"sk-...\"\n```\n"
+            "```toml\nGROQ_API_KEY = \"gsk_...\"\n```\n"
             "Never commit your key to GitHub.",
             icon="🔑",
         )
@@ -205,7 +210,7 @@ def _check_api_key():
 @st.cache_resource(show_spinner="Initialising pipeline…")
 def get_pipeline():
     from core.rag_pipeline import RAGPipeline, PipelineConfig
-    cfg = PipelineConfig(openai_api_key=_resolve_api_key())
+    cfg = PipelineConfig(groq_api_key=_resolve_api_key())
     return RAGPipeline(cfg)
 
 
@@ -373,7 +378,7 @@ with st.sidebar:
     st.markdown("""
     <div style="font-size:0.72rem; color:#6e7681; text-align:center; line-height:1.8;">
       Stack: FAISS · sentence-transformers<br>
-      all-MiniLM-L6-v2 · Llama-3.1-8B (Groq)<br>
+      all-MiniLM-L6-v2 · gpt-oss-120b (Groq)<br>
       IndexFlatIP cosine similarity
     </div>
     """, unsafe_allow_html=True)
@@ -446,6 +451,7 @@ if ask_btn and user_query.strip():
     # Apply UI settings to pipeline
     pipeline.config.use_query_expansion = use_expansion
     pipeline.config.mmr_final_k         = mmr_k
+    pipeline.config.min_cosine_score    = st.session_state.min_confidence / 100.0
     _filter = None if doc_filter == "All documents" else doc_filter
 
     # ── Streaming answer ──────────────────────────────────────
@@ -526,7 +532,7 @@ else:
       <div style="font-size:0.85rem; line-height:1.7;">
         The system will chunk them intelligently, embed with<br>
         all-MiniLM-L6-v2, retrieve via FAISS + MMR, and generate<br>
-        a cited answer using GPT-4o-mini.
+        a cited answer with an LLM on Groq.
       </div>
     </div>
     """, unsafe_allow_html=True)

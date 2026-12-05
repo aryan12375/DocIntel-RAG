@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776ab?logo=python&logoColor=white)](https://python.org)
 [![FAISS](https://img.shields.io/badge/FAISS-IndexFlatIP-4b8bbe)](https://github.com/facebookresearch/faiss)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.35-ff4b4b?logo=streamlit)](https://streamlit.io)
-[![Tests](https://img.shields.io/badge/Tests-33%20passing-brightgreen)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-34%20passing-brightgreen)](#running-tests)
 
 ---
 
@@ -17,7 +17,7 @@ A friend suggested it. I wanted a RAG system where you can check every answer ag
 
 ```bash
 pip install -r requirements.txt
-export OPENAI_API_KEY=sk-...
+export GROQ_API_KEY=gsk_...
 streamlit run app.py
 ```
 
@@ -151,7 +151,7 @@ The sigmoid is anchored to empirical thresholds for `all-MiniLM-L6-v2`:
 Vocabulary mismatch is the #1 failure mode in dense retrieval: a user asks about "heart attack" but the document says "myocardial infarction." Sparse BM25 handles this with IDF; dense retrieval relies on the embedding model's training data.
 
 Our mitigation:
-1. The user's query is sent to `gpt-4o-mini` with a prompt to generate 3 alternative phrasings
+1. The user's query is sent to the configured Groq model (`openai/gpt-oss-120b` by default; override with `GROQ_MODEL`) with a prompt to generate 3 alternative phrasings
 2. All 4 queries (original + 3 variants) are embedded and searched independently
 3. Results are merged with **Reciprocal Rank Fusion**: `RRF(d) = Σ 1/(60 + rank_i(d))`
 4. RRF naturally upranks chunks that appear consistently across multiple query variants
@@ -189,16 +189,18 @@ With `λ=0.6` (default): 60% weight on relevance, 40% on novelty vs. already-sel
 ## Project Structure
 
 ```
-rag_system/
+DocIntel-RAG/
 ├── app.py                      # Streamlit frontend
 ├── requirements.txt
+├── .streamlit/
+│   └── secrets.toml.example    # Safe Groq-key template
 ├── core/
 │   ├── chunker.py              # Structure-aware chunker + block parser
 │   ├── document_parser.py      # PDF/DOCX/TXT parser + page map extraction
 │   ├── embedder.py             # Batched embedding + disk cache
 │   ├── vector_store.py         # FAISS store + MMR + confidence calibration
 │   └── rag_pipeline.py         # Orchestrator: ingest + query + stream
-├── test_chunker.py             # 18 unit tests for chunker
+├── test_chunker.py             # 19 unit tests for chunker
 └── test_vector_store.py        # 15 unit tests for vector store
 ```
 
@@ -210,7 +212,7 @@ rag_system/
 pytest -v --tb=short
 ```
 
-Expected output: 33 tests, all passing.
+Expected output: 34 tests, all passing (19 chunker + 15 vector-store tests).
 
 ---
 
@@ -228,7 +230,7 @@ class PipelineConfig:
     mmr_final_k          = 5      # sources shown in UI
     lambda_mmr           = 0.6    # relevance/diversity balance
     min_cosine_score     = 0.28   # noise filter
-    llm_model            = "gpt-4o-mini"
+    llm_model            = "openai/gpt-oss-120b"
     use_query_expansion  = True
     use_cross_encoder    = False  # enable for +~10% accuracy, +~200ms latency
 ```
@@ -239,9 +241,16 @@ class PipelineConfig:
 
 | Variable | Purpose |
 |----------|---------|
-| `OPENAI_API_KEY` | Required for LLM generation and query expansion |
+| `GROQ_API_KEY` | Required for Groq-hosted LLM generation and query expansion |
 
-For Streamlit Cloud deployment, add to `.streamlit/secrets.toml`:
+For local Streamlit development, copy the safe template and replace its
+placeholder with a **Groq** API key:
+
+```bash
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml
+```
+
+For Streamlit Cloud deployment, add the same setting in the app's Secrets UI:
 ```toml
-OPENAI_API_KEY = "sk-..."
+GROQ_API_KEY = "gsk_..."
 ```

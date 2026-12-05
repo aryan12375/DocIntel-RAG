@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import hashlib
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from typing import Iterator
 
@@ -213,7 +213,54 @@ class StructureAwareChunker:
         """
         text   = self._normalize(text)
         blocks = parse_blocks(text)
-        return list(self._blocks_to_chunks(blocks, text, doc_id, page_map or {}))
+        chunks = list(self._blocks_to_chunks(blocks, text, doc_id, page_map or {}))
+        return self._merge_small_chunks(chunks)
+
+    def _merge_small_chunks(self, chunks: list[Chunk]) -> list[Chunk]:
+        """Merge undersized fragments into a neighbour without losing text."""
+        if len(chunks) <= 1:
+            return chunks
+
+        merged: list[Chunk] = []
+        i = 0
+        while i < len(chunks):
+            current = chunks[i]
+            if len(current.text) < self.min_chars:
+                if merged:
+                    previous = merged.pop()
+                    current = Chunk(
+                        text=previous.text + "\n\n" + current.text,
+                        metadata=replace(
+                            previous.metadata,
+                            char_end=max(previous.metadata.char_end, current.metadata.char_end),
+                            block_types=previous.metadata.block_types + current.metadata.block_types,
+                        ),
+                    )
+                elif i + 1 < len(chunks):
+                    following = chunks[i + 1]
+                    current = Chunk(
+                        text=current.text + "\n\n" + following.text,
+                        metadata=replace(
+                            current.metadata,
+                            char_end=max(current.metadata.char_end, following.metadata.char_end),
+                            block_types=current.metadata.block_types + following.metadata.block_types,
+                        ),
+                    )
+                    i += 1
+            merged.append(current)
+            i += 1
+
+        return [
+            Chunk(
+                text=chunk.text,
+                metadata=replace(
+                    chunk.metadata,
+                    chunk_index=index,
+                    chunk_hash=_sha256(chunk.text),
+                ),
+            )
+            for index, chunk in enumerate(merged)
+        ]
 
     # ── internals ──────────────────────────────────────────────
 
@@ -235,6 +282,15 @@ class StructureAwareChunker:
         Walk blocks, accumulate text until max_chars, then emit a Chunk.
         Heading blocks act as mandatory cut-points when respect_headings=True.
         """
+        # A semantic block can itself exceed the configured limit (for
+        # example, plain text with no blank lines). Split only those oversized
+        # blocks, preferring sentence/word boundaries, so max_tokens remains
+        # meaningful without losing content.
+        expanded_blocks: list[Block] = []
+        for block in blocks:
+            expanded_blocks.extend(self._split_oversized_block(block))
+        blocks = expanded_blocks
+
         buf_blocks  : list[Block] = []
         buf_chars   : int         = 0
         heading_path: list[str]   = []
@@ -250,7 +306,7 @@ class StructureAwareChunker:
             if overlap_text:
                 full_text = overlap_text + "\n\n" + full_text
 
-            if len(full_text) < self.min_chars:
+            if not full_text:
                 return  # too small — will be merged into next chunk
 
             char_start = char_cursor
@@ -300,6 +356,37 @@ class StructureAwareChunker:
             buf_chars  += len(block.text)
 
         yield from emit(overlap_carry)   # flush remainder
+
+    def _split_oversized_block(self, block: Block) -> list[Block]:
+        """Split a single oversized block without dropping any source text."""
+        if len(block.text) <= self.max_chars:
+            return [block]
+
+        remaining = block.text
+        pieces: list[Block] = []
+        while len(remaining) > self.max_chars:
+            window = remaining[: self.max_chars + 1]
+            cut = window.rfind("\n")
+            if cut <= 0:
+                sentence_cut = window.rfind(". ")
+                cut = sentence_cut + 1 if sentence_cut > 0 else -1
+            if cut <= 0:
+                cut = window.rfind(" ")
+            if cut <= 0:
+                cut = self.max_chars
+
+            piece = remaining[:cut].strip()
+            if piece:
+                pieces.append(Block(
+                    block.block_type, piece, block.heading_level, block.line_start
+                ))
+            remaining = remaining[cut:].lstrip()
+
+        if remaining.strip():
+            pieces.append(Block(
+                block.block_type, remaining.strip(), block.heading_level, block.line_start
+            ))
+        return pieces
 
     def _extract_overlap(self, buf_blocks: list[Block]) -> str:
         """

@@ -23,7 +23,9 @@ def _random_unit_vec(dim: int = DIM) -> np.ndarray:
 
 
 def _make_chunks(n: int, doc_id: str = "test_doc"):
-    chunker = StructureAwareChunker()
+    # Tiny chunk budget so each short paragraph becomes its own chunk; the
+    # default budget (~1600 chars) correctly merges them into a single chunk.
+    chunker = StructureAwareChunker(max_tokens=12, overlap_tokens=0, min_chunk_tokens=1)
     text    = "\n\n".join([f"This is paragraph {i} of the document." for i in range(n)])
     return chunker.chunk(text, doc_id)
 

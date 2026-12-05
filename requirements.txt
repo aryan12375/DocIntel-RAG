@@ -12,7 +12,7 @@ torch>=2.2.0               # sentence-transformers dependency
 pdfplumber>=0.11.0
 python-docx>=1.1.0
 
-# LLM
+# LLM (Groq through its OpenAI-compatible API)
 openai>=1.30.0
 
 # Frontend

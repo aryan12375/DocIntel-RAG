@@ -172,3 +172,18 @@ def test_chunk_hash_unique(chunker):
     chunks = chunker.chunk(text, "hash_test")
     hashes = [c.metadata.chunk_hash for c in chunks]
     assert len(hashes) == len(set(hashes)), "Chunk hashes should be unique"
+
+
+def test_small_fragments_are_merged_without_data_loss():
+    chunker = StructureAwareChunker(
+        max_tokens=30, overlap_tokens=0, min_chunk_tokens=20
+    )
+    text = "# First\n\nshort fragment\n\n# Second\n\n" + ("long content. " * 40)
+    chunks = chunker.chunk(text, "small-fragments")
+
+    combined = "\n\n".join(chunk.text for chunk in chunks)
+    assert "short fragment" in combined
+    assert "long content" in combined
+    assert len(chunks) == 1 or all(
+        len(chunk.text) >= chunker.min_chars for chunk in chunks
+    )
